@@ -1843,6 +1843,39 @@ class RegressionsTest(unittest.TestCase):
         self.assertTrue(obj.doc['bar'].instance_var)
         self.assertEqual(obj.doc['bar'].docstring, 'baz')
 
+    def test_class_member_not_implemented_error(self):
+        class UnimplementedDescr:
+            """Descriptor docstring."""
+
+            def __get__(self, instance, owner=None):
+                raise NotImplementedError('not implemented')
+
+        class Meta(type):
+            @property
+            def meta_prop(cls):
+                raise NotImplementedError('not implemented')
+
+        class Base(metaclass=Meta):
+            attr = UnimplementedDescr()
+
+        class Child(Base):
+            pass
+
+        ctx = pdoc.Context()
+        mod = ModuleType('notimpl_mod')
+        mod.Base = Base
+        mod.Child = Child
+        Base.__module__ = 'notimpl_mod'
+        Child.__module__ = 'notimpl_mod'
+        with warnings.catch_warnings(record=True):
+            pdoc_mod = pdoc.Module(mod, context=ctx)
+        pdoc.link_inheritance(ctx)
+        self.assertIn('attr', pdoc_mod.doc['Base'].doc)
+        self.assertEqual(pdoc_mod.doc['Base'].doc['attr'].docstring, 'Descriptor docstring.')
+        self.assertIn('attr', pdoc_mod.doc['Child'].doc)
+        self.assertIn('Descriptor docstring.', pdoc_mod.text())
+        self.assertIn('Descriptor docstring.', pdoc_mod.html())
+
 
 if __name__ == '__main__':
     unittest.main()
