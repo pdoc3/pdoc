@@ -795,7 +795,7 @@ class Module(Doc):
                         if file.startswith(('.', '__pycache__', '__init__.py')):
                             continue
                         module_name = inspect.getmodulename(file)
-                        if module_name:
+                        if module_name and '.' not in module_name:
                             yield module_name
                         if isdir(join(pth, file)) and '.' not in file:
                             yield file
