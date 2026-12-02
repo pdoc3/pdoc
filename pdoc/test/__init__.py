@@ -1843,6 +1843,40 @@ class RegressionsTest(unittest.TestCase):
         self.assertTrue(obj.doc['bar'].instance_var)
         self.assertEqual(obj.doc['bar'].docstring, 'baz')
 
+    def test_project_relative_path_symlinked_stdlib(self):
+        import dataclasses
+        from pdoc.html_helpers import _project_relative_path
+
+        _project_relative_path.cache_clear()
+        try:
+            self.assertEqual(_project_relative_path(dataclasses.__file__), 'dataclasses.py')
+
+            with temp_dir() as tmp:
+                real_dir = Path(tmp) / 'real_stdlib'
+                link_dir = Path(tmp) / 'link_stdlib'
+                real_dir.mkdir()
+                link_dir.mkdir()
+                (real_dir / 'dataclasses.py').write_text('# stdlib\n', encoding='utf-8')
+                link_file = str(link_dir / 'dataclasses.py')
+                orig_realpath = os.path.realpath
+
+                def fake_realpath(p):
+                    if p == link_file:
+                        return str(real_dir / 'dataclasses.py')
+                    if p == str(link_dir):
+                        return str(real_dir)
+                    return orig_realpath(p)
+
+                def get_path(name):
+                    return str(real_dir) if name == 'stdlib' else None
+
+                with patch('sysconfig.get_path', side_effect=get_path):
+                    with patch('os.path.realpath', side_effect=fake_realpath):
+                        _project_relative_path.cache_clear()
+                        self.assertEqual(_project_relative_path(link_file), 'dataclasses.py')
+        finally:
+            _project_relative_path.cache_clear()
+
 
 if __name__ == '__main__':
     unittest.main()
