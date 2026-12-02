@@ -1843,6 +1843,26 @@ class RegressionsTest(unittest.TestCase):
         self.assertTrue(obj.doc['bar'].instance_var)
         self.assertEqual(obj.doc['bar'].docstring, 'baz')
 
+    def test_ignore_foreign_extension_modules(self):
+        import importlib.machinery
+        ext_suffix = importlib.machinery.EXTENSION_SUFFIXES[-1]
+        with temp_dir() as tmp:
+            pkg_dir = Path(tmp) / 'ext_pkg'
+            pkg_dir.mkdir()
+            (pkg_dir / '__init__.py').write_text('"""pkg"""\n', encoding='utf-8')
+            (pkg_dir / 'submod.py').write_text('x = 1\n', encoding='utf-8')
+            (pkg_dir / f'submod.cpython-399-unknown{ext_suffix}').write_bytes(b'')
+            sys.path.insert(0, tmp)
+            try:
+                mod = pdoc.Module('ext_pkg', context=pdoc.Context())
+                self.assertIn('submod', mod.doc)
+                self.assertEqual(len(mod.submodules()), 1)
+            finally:
+                sys.path.remove(tmp)
+                for key in list(sys.modules):
+                    if key == 'ext_pkg' or key.startswith('ext_pkg.'):
+                        del sys.modules[key]
+
 
 if __name__ == '__main__':
     unittest.main()
