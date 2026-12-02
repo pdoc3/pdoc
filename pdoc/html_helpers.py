@@ -9,6 +9,7 @@ import textwrap
 import traceback
 from contextlib import contextmanager
 from functools import partial, lru_cache
+from itertools import chain
 from typing import Callable, Match, Optional
 from warnings import warn
 import xml.etree.ElementTree as etree
@@ -626,16 +627,26 @@ def _project_relative_path(absolute_path):
     Python library installation.
     """
     from sysconfig import get_path
-    paths = filter(None, (
+    paths = tuple(filter(None, (
         _git_project_root() or os.getcwd(),
         get_path("stdlib"),
         get_path("platlib"),
-    ))
-    for prefix_path in map(os.path.realpath, paths):
-        common_path = os.path.commonpath([prefix_path, absolute_path])
+        get_path("purelib"),
+    )))
+    abs_path = os.path.abspath(absolute_path)
+    real_path = os.path.realpath(absolute_path)
+    candidates = chain(
+        ((os.path.abspath(p), abs_path) for p in paths),
+        ((os.path.realpath(p), real_path) for p in paths),
+    )
+    for prefix_path, target_path in candidates:
+        try:
+            common_path = os.path.commonpath([prefix_path, target_path])
+        except ValueError:
+            continue
         if os.path.samefile(common_path, prefix_path):
-            # absolute_path is a descendant of prefix_path
-            return os.path.relpath(absolute_path, prefix_path)
+            # target_path is a descendant of prefix_path
+            return os.path.relpath(target_path, prefix_path)
     raise RuntimeError(
         f"absolute path {absolute_path!r} is not a descendant of the current working directory "
         f"or of the system's python library {paths}."
