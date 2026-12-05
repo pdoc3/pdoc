@@ -793,6 +793,16 @@ class ApiTest(unittest.TestCase):
                 pdoc.link_inheritance()
             self.assertEqual(list(mod.doc.keys()), ['B'])
 
+    def test__all__whitelist(self):
+        module = pdoc.import_module(EXAMPLE_MODULE + '.index')
+        with patch.object(module, '__all__', ['B'], create=True), \
+                patch.object(module, '__pdoc__', {'_private_function': True}):
+            mod = pdoc.Module(module)
+            pdoc.link_inheritance()
+            self.assertIn('B', mod.doc)
+            self.assertIn('_private_function', mod.doc)
+            self.assertNotIn('A', mod.doc)
+
     def test_find_ident(self):
         mod = pdoc.Module(EXAMPLE_MODULE)
         self.assertIsInstance(mod.find_ident('subpkg'), pdoc.Module)

@@ -736,6 +736,11 @@ class Module(Doc):
 
         # Populate self.doc with this module's public members
         public_objs = []
+
+        def is_from_this_module(obj):
+            mod = inspect.getmodule(_unwrap_object(obj))
+            return mod is None or mod.__name__ == self.obj.__name__
+
         if hasattr(self.obj, '__all__'):
             for name in self.obj.__all__:
                 try:
@@ -747,11 +752,16 @@ class Module(Doc):
                     if not _is_blacklisted(name, self):
                         obj = _unwrap_object(obj)
                     public_objs.append((name, obj))
-        else:
-            def is_from_this_module(obj):
-                mod = inspect.getmodule(_unwrap_object(obj))
-                return mod is None or mod.__name__ == self.obj.__name__
 
+            # Members not listed in `__all__` but whitelisted in `__pdoc__`
+            listed = {name for name, _ in public_objs}
+            for name, obj in inspect.getmembers(self.obj):
+                if (name not in listed and
+                        _is_whitelisted(name, self) and
+                        not _is_blacklisted(name, self) and
+                        (is_from_this_module(obj) or name in var_docstrings)):
+                    public_objs.append((name, _unwrap_object(obj)))
+        else:
             for name, obj in inspect.getmembers(self.obj):
                 if ((_is_public(name) or
                      _is_whitelisted(name, self)) and
