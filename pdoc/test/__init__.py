@@ -1843,6 +1843,91 @@ class RegressionsTest(unittest.TestCase):
         self.assertTrue(obj.doc['bar'].instance_var)
         self.assertEqual(obj.doc['bar'].docstring, 'baz')
 
+    def _document_package(self, path, source):
+        """Import a temporary package and return its `pdoc.Module`."""
+        name = Path(path).name
+        root = Path(path)
+        root.mkdir()
+        for filename, text in source.items():
+            file = root / filename
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
+        parent = str(root.parent)
+        sys.path.insert(0, parent)
+        try:
+            for key in list(sys.modules):
+                if key == name or key.startswith(name + '.'):
+                    del sys.modules[key]
+            pdoc.reset()
+            return pdoc.Module(pdoc.import_module(str(root)))
+        finally:
+            sys.path.remove(parent)
+            for key in list(sys.modules):
+                if key == name or key.startswith(name + '.'):
+                    del sys.modules[key]
+
+    def test_submodule_same_name_as_member(self):
+        # https://github.com/pdoc3/pdoc/issues/452
+        with temp_dir() as path:
+            pkg = os.path.join(path, 'pdoc_issue_452')
+            mod = self._document_package(pkg, {
+                '__init__.py': (
+                    'def widget():\n'
+                    '    """The function."""\n'
+                    '\n'
+                    'class gadget:\n'
+                    '    """The class."""\n'
+                ),
+                'widget.py': 'def inner():\n    """Inside the submodule."""\n',
+                'gadget.py': '"""The gadget submodule."""\n',
+                'plain.py': '"""A submodule with a distinct name."""\n',
+            })
+            self.assertIsInstance(mod.doc['widget'], pdoc.Function)
+            self.assertIsInstance(mod.doc['gadget'], pdoc.Class)
+            self.assertIsInstance(mod.doc['plain'], pdoc.Module)
+            names = sorted(m.name for m in mod.submodules())
+            self.assertEqual(names, [
+                'pdoc_issue_452.gadget',
+                'pdoc_issue_452.plain',
+                'pdoc_issue_452.widget',
+            ])
+            widget = next(m for m in mod.submodules() if m.name.endswith('.widget'))
+            self.assertIn('inner', widget.doc)
+            text = mod.text()
+            self.assertIn('* pdoc_issue_452.widget', text)
+            self.assertIn('* pdoc_issue_452.gadget', text)
+            self.assertIn('`widget()`', text)
+            self.assertIn('`gadget()`', text)
+            self.assertIsInstance(mod.find_ident('widget'), pdoc.Function)
+            self.assertIsInstance(mod.find_ident('pdoc_issue_452.widget.inner'), pdoc.Function)
+
+            exported = self._document_package(os.path.join(path, 'pdoc_issue_452_all'), {
+                '__init__.py': 'from .item import item\n__all__ = ["item"]\n',
+                'item.py': (
+                    'def item():\n'
+                    '    """Re-exported function."""\n'
+                    '\n'
+                    'def extra():\n'
+                    '    """Stays on the submodule."""\n'
+                ),
+            })
+            self.assertIsInstance(exported.doc['item'], pdoc.Function)
+            item = next(m for m in exported.submodules() if m.name.endswith('.item'))
+            self.assertEqual(item.name, 'pdoc_issue_452_all.item')
+            self.assertIn('extra', item.doc)
+            self.assertIn('* pdoc_issue_452_all.item', exported.text())
+            self.assertIn('`item()`', exported.text())
+
+            # `twin.py` and `twin/` yield the same name twice. Document it once.
+            duplicate = self._document_package(os.path.join(path, 'pdoc_issue_452_dup'), {
+                '__init__.py': 'def twin():\n    """The function."""\n',
+                'twin.py': '"""Module file."""\n',
+                'twin/__init__.py': '"""Package directory."""\n',
+            })
+            self.assertIsInstance(duplicate.doc['twin'], pdoc.Function)
+            twins = [m for m in duplicate.submodules() if m.name.endswith('.twin')]
+            self.assertEqual(len(twins), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
