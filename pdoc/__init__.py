@@ -801,8 +801,14 @@ class Module(Doc):
                             yield file
 
             for root in iter_modules(self.obj.__path__):
-                # Ignore if this module was already doc'd.
-                if root in self.doc:
+                # Skip only when this submodule is already documented.
+                # A function, class, or variable of the same name is a
+                # different object and must not hide the submodule.
+                # https://github.com/pdoc3/pdoc/issues/452
+                existing = self.doc.get(root)
+                if isinstance(existing, Module) or any(
+                        isinstance(obj, Module) and obj.name.rsplit('.', 1)[-1] == root
+                        for obj in self.doc.values()):
                     continue
 
                 # Ignore if it isn't exported
@@ -818,12 +824,19 @@ class Module(Doc):
                            docfilter=docfilter, supermodule=self,
                            context=self._context, skip_errors=skip_errors)
 
-                self.doc[root] = m
                 # Skip empty namespace packages because they may
                 # as well be other auxiliary directories
                 if m.is_namespace and not m.doc:
-                    del self.doc[root]
                     self._context.pop(m.refname)
+                    continue
+
+                if existing is None:
+                    self.doc[root] = m
+                else:
+                    # `self.doc` is keyed by identifier. Keep the member
+                    # already stored under `root` and record the submodule
+                    # beside it.
+                    self.doc[root + ':module'] = m
 
         # Apply docfilter
         if docfilter:
@@ -835,7 +848,11 @@ class Module(Doc):
         # Build the reference name dictionary of the module
         self._context[self.refname] = self
         for docobj in self.doc.values():
-            self._context[docobj.refname] = docobj
+            previous = self._context.get(docobj.refname)
+            # A submodule shares its refname with a same-named member.
+            # Keep that member so existing links still resolve to it.
+            if previous is None or previous is docobj or isinstance(previous, Module):
+                self._context[docobj.refname] = docobj
             if isinstance(docobj, Class):
                 self._context.update((obj.refname, obj)
                                      for obj in docobj.doc.values())
