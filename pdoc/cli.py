@@ -14,6 +14,7 @@ import sys
 import warnings
 from contextlib import contextmanager
 from functools import lru_cache
+from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Dict, List, Sequence
@@ -221,7 +222,7 @@ class _WebDoc(BaseHTTPRequestHandler):
                     print(f'Error generating docs: {e}', file=sys.stderr)
                     # All hope is lost.
                     code = 404
-                    out = f"External identifier <code>{import_path}</code> not found."
+                    out = f"External identifier <code>{escape(import_path)}</code> not found."
             else:
                 return self.redirect(resolved)
         # Redirect '/pdoc' to '/pdoc/' so that relative links work
@@ -236,11 +237,10 @@ class _WebDoc(BaseHTTPRequestHandler):
                 out = self.html()
             except Exception:
                 import traceback
-                from html import escape
                 code = 404
                 out = (
                     "Error importing module "
-                    f"<code>{self.import_path_from_req_url}</code>:\n\n"
+                    f"<code>{escape(self.import_path_from_req_url)}</code>:\n\n"
                     f"<pre>{escape(traceback.format_exc())}</pre>"
                 )
                 out = out.replace('\n', '<br>')
