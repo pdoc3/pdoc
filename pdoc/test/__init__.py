@@ -1813,6 +1813,17 @@ class HttpTest(unittest.TestCase):
                     html = resp.read()
                     self.assertIn(b'DictReader', html)
 
+    def test_error_page_escapes_request_path(self):
+        payload = '<x">'
+        with self._http(['pdoc']) as url:
+            for path in (payload + '.ext', payload + '.html'):
+                with self.subTest(url='/' + path):
+                    with self.assertRaises(HTTPError) as cm:
+                        urlopen(url + path, timeout=3)
+                    html = cm.exception.read()
+                    self.assertNotIn(payload.encode(), html)
+                    self.assertIn(b'&lt;x&quot;&gt;', html)
+
     def test_file(self):
         with chdir(os.path.join(TESTS_BASEDIR, EXAMPLE_MODULE)):
             with self._http(['_relative_import']) as url:
