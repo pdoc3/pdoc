@@ -8,6 +8,7 @@ import inspect
 import os
 import os.path as path
 import json
+import mimetypes
 import re
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Dict, List, Sequence
+from urllib.parse import unquote, urlsplit
 from warnings import warn
 
 import pdoc
@@ -154,6 +156,68 @@ aa(
 args = argparse.Namespace()
 
 
+def _static_file_for_request(request_path, modules):
+    """Return a static file inside a documented top-level package, or None.
+
+    Both /package/img/test.svg and the dotted-module form
+    /package.module/img/test.svg are supported.
+    """
+    path = unquote(urlsplit(request_path).path)
+    parts = [part for part in path.split('/') if part]
+    if len(parts) < 2 or parts[-1].lower().endswith(('.py', '.pyc', '.pyo')):
+        return None
+
+    dotted_parts = parts[0].split('.')
+    if not all(dotted_parts):
+        return None
+    top_name, relative_parts = dotted_parts[0], parts[1:]
+
+    for module in modules:
+        try:
+            documented_module = pdoc.import_module(module)
+        except Exception:
+            continue
+        if getattr(documented_module, '__name__', '').split('.')[0] != top_name:
+            continue
+
+        top_module = sys.modules.get(top_name)
+        if top_module is None:
+            try:
+                top_module = importlib.import_module(top_name)
+            except Exception:
+                continue
+
+        roots = []
+        package_paths = getattr(top_module, '__path__', None)
+        if package_paths is not None:
+            roots.extend(package_paths)
+        elif getattr(top_module, '__file__', None):
+            roots.append(os.path.dirname(os.path.abspath(top_module.__file__)))
+
+        for root in roots:
+            root = os.path.realpath(root)
+            candidates = []
+            if len(dotted_parts) > 1:
+                # /package.subpackage/img/test.svg
+                candidates.append(os.path.join(root, *dotted_parts[1:], *relative_parts))
+                if len(dotted_parts) > 2:
+                    # /package.subpackage.module/img/test.svg
+                    candidates.append(
+                        os.path.join(root, *dotted_parts[1:-1], *relative_parts))
+            # /package/img/test.svg and /package.module/img/test.svg
+            candidates.append(os.path.join(root, *relative_parts))
+
+            for candidate in candidates:
+                candidate = os.path.realpath(candidate)
+                try:
+                    inside_root = os.path.commonpath([root, candidate]) == root
+                except ValueError:
+                    inside_root = False
+                if inside_root and os.path.isfile(candidate):
+                    return candidate
+    return None
+
+
 class _WebDoc(BaseHTTPRequestHandler):
     args = None  # Set before server instantiated
     template_config = None
@@ -224,10 +288,26 @@ class _WebDoc(BaseHTTPRequestHandler):
                     out = f"External identifier <code>{import_path}</code> not found."
             else:
                 return self.redirect(resolved)
-        # Redirect '/pdoc' to '/pdoc/' so that relative links work
+        # Serve static files (e.g. images) from documented packages. Otherwise,
+        # redirect '/pdoc' to '/pdoc/' so that relative links work
         # (results in '/pdoc/cli.html' instead of 'cli.html')
         elif not self.path.endswith(('/', '.html')):
-            return self.redirect(self.path + '/')
+            static_file = _static_file_for_request(self.path, self.args.modules)
+            if static_file is None:
+                return self.redirect(self.path + '/')
+            try:
+                with open(static_file, 'rb') as f:
+                    content = f.read()
+            except OSError:
+                self.send_error(404)
+                return
+            content_type, _ = mimetypes.guess_type(static_file)
+            self.send_response(200)
+            self.send_header('Content-type', content_type or 'application/octet-stream')
+            self.send_header('Content-length', str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+            return
         # Redirect '/pdoc/index.html' to '/pdoc/' so it's more pretty
         elif self.path.endswith(pdoc._URL_PACKAGE_SUFFIX):
             return self.redirect(self.path[:-len(pdoc._URL_PACKAGE_SUFFIX)] + '/')
