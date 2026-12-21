@@ -150,6 +150,12 @@ aa(
     action="store_true",
     help="Upon unimportable modules, warn instead of raising."
 )
+aa(
+    "--strict-references",
+    action="store_true",
+    help="Treat unresolved code-reference warnings as errors. This is "
+         "independent of --skip-errors, which handles import errors.",
+)
 
 args = argparse.Namespace()
 
@@ -453,6 +459,17 @@ def main(_args=None):
     global args
     args = _args or parser.parse_args()
 
+    if getattr(args, 'strict_references', False):
+        from .html_helpers import ReferenceWarning
+
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', ReferenceWarning)
+            return _main()
+
+    return _main()
+
+
+def _main():
     # If warnings not externally managed, show deprecation warnings
     if not sys.warnoptions:
         warnings.simplefilter("once", DeprecationWarning)
