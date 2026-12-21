@@ -454,6 +454,22 @@ class CliTest(unittest.TestCase):
             with run_html('.'):
                 self._check_files(())
 
+    def test_strict_references(self):
+        with temp_dir() as directory, chdir(directory), redirect_streams():
+            Path('reference_example.py').write_text(
+                '"""See `reference_example.missing`."""\n', encoding='utf-8')
+
+            with self.assertWarns(ReferenceWarning):
+                self.assertEqual(0, run('reference_example', html=None, output_dir='normal'))
+
+            with self.assertRaisesRegex(ReferenceWarning, 'reference_example.missing'):
+                run('reference_example', html=None, output_dir='strict',
+                    strict_references=None, skip_errors=None)
+
+            # The strict option must not change subsequent invocations.
+            with self.assertWarns(ReferenceWarning):
+                self.assertEqual(0, run('reference_example', html=None, output_dir='normal_again'))
+
     def test_skip_errors(self):
         with chdir(os.path.join(TESTS_BASEDIR, EXAMPLE_MODULE, '_skip_errors')), \
                 redirect_streams(), \

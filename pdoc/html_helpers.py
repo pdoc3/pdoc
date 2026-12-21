@@ -496,6 +496,7 @@ class ReferenceWarning(UserWarning):
     doesn't match any documented objects.
 
     Look for this warning to catch typos / references to obsolete symbols.
+    Use `--strict-references` to turn this warning into a CLI error.
     """
 
 
