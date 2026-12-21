@@ -1798,7 +1798,8 @@ class HttpTest(unittest.TestCase):
                     t.join()
 
     def test_http(self):
-        with self._http(['pdoc', os.path.join(TESTS_BASEDIR, EXAMPLE_MODULE)]) as url:
+        modules = ['pdoc', os.path.join(TESTS_BASEDIR, EXAMPLE_MODULE)]
+        with self._http(modules) as url:
             with self.subTest(url='/'):
                 with urlopen(url, timeout=3) as resp:
                     html = resp.read()
@@ -1812,6 +1813,22 @@ class HttpTest(unittest.TestCase):
                 with urlopen(url + 'csv.ext', timeout=3) as resp:
                     html = resp.read()
                     self.assertIn(b'DictReader', html)
+            for static_path in (f'{EXAMPLE_MODULE}/img/test.svg',
+                                f'{EXAMPLE_MODULE}.module/img/test.svg'):
+                with self.subTest(url='/' + static_path):
+                    with urlopen(url + static_path, timeout=3) as resp:
+                        content = resp.read()
+                        self.assertEqual(resp.status, 200)
+                        self.assertEqual(resp.headers.get_content_type(),
+                                         'image/svg+xml')
+                        self.assertEqual(int(resp.headers['Content-length']),
+                                         len(content))
+                        self.assertIn(b'<svg', content)
+                        self.assertIn(b'test', content)
+            self.assertIsNone(pdoc.cli._static_file_for_request(
+                f'/{EXAMPLE_MODULE}/%2e%2e/css.mako', modules))
+            self.assertIsNone(pdoc.cli._static_file_for_request(
+                f'/{EXAMPLE_MODULE}/__init__.py', modules))
 
     def test_file(self):
         with chdir(os.path.join(TESTS_BASEDIR, EXAMPLE_MODULE)):
