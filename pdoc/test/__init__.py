@@ -1820,6 +1820,18 @@ class HttpTest(unittest.TestCase):
                     html = resp.read()
                     self.assertIn(b'<a href="/_relative_import">', html)
 
+    def test_namespace_http(self):
+        path = os.path.join(TESTS_BASEDIR, EXAMPLE_MODULE, '_namespace', '1')
+        with patch.object(sys, 'path', [os.path.join(path, 'a'),
+                                        os.path.join(path, 'b')] + sys.path):
+            with self._http(['a']) as url:
+                with urlopen(url + 'a/') as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn(b'a.main', resp.read())
+                with self.assertRaises(HTTPError) as cm:
+                    urlopen(Request(url + 'a/', method='HEAD'))
+                self.assertEqual(cm.exception.code, 304)
+
     def test_head(self):
         with self._http(['pdoc']) as url:
             with urlopen(Request(url + 'pdoc/',
