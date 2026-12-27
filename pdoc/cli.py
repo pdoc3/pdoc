@@ -170,6 +170,8 @@ class _WebDoc(BaseHTTPRequestHandler):
     def check_modified(self):
         try:
             module = pdoc.import_module(self.import_path_from_req_url)
+            if not getattr(module, '__file__', None):
+                return 304
             new_etag = str(os.stat(module.__file__).st_mtime)
         except ImportError:
             return 404
