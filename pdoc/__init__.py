@@ -304,6 +304,8 @@ def _pep224_docstrings(doc_obj: Union['Module', 'Class'], *,
             # Skip the annotation. PEP 526 says:
             # > Putting the instance variable annotations together in the class
             # > makes it easier to find them, and helps a first-time reader of the code.
+        elif sys.version_info >= (3, 12) and isinstance(assign_node, ast.TypeAlias):
+            target = assign_node.name
         else:
             return None
 
@@ -324,16 +326,16 @@ def _pep224_docstrings(doc_obj: Union['Module', 'Class'], *,
 
     # For handling PEP-224 docstrings for variables
     for assign_node, str_node in _pairwise(ast.iter_child_nodes(tree)):
-        if not (isinstance(assign_node, (ast.Assign, ast.AnnAssign)) and
-                isinstance(str_node, ast.Expr) and
-                isinstance(str_node.value, ast.Constant)):
+        if not (isinstance(str_node, ast.Expr) and
+                isinstance(str_node.value, ast.Constant) and
+                isinstance(str_node.value.value, str)):
             continue
 
         name = get_name(assign_node)
         if not name:
             continue
 
-        docstring = inspect.cleandoc(cast(str, str_node.value.value)).strip()
+        docstring = inspect.cleandoc(str_node.value.value).strip()
         if not docstring:
             continue
 
@@ -341,7 +343,7 @@ def _pep224_docstrings(doc_obj: Union['Module', 'Class'], *,
 
     # For handling '#:' docstrings for variables
     for assign_node in ast.iter_child_nodes(tree):
-        if not isinstance(assign_node, (ast.Assign, ast.AnnAssign)):
+        if not isinstance(assign_node, ast.stmt):
             continue
 
         name = get_name(assign_node)
@@ -375,6 +377,9 @@ def _pep224_docstrings(doc_obj: Union['Module', 'Class'], *,
 
         if comment_lines:
             vars[name] = '\n'.join(comment_lines)
+        elif sys.version_info >= (3, 12) and isinstance(assign_node, ast.TypeAlias):
+            # Alias declarations are part of the public API even without a docstring.
+            vars[name] = ''
 
     return vars, instance_vars
 
@@ -575,7 +580,11 @@ class Doc:
         The raw python object.
         """
 
-        docstring = (docstring or inspect.getdoc(obj) or '').strip()
+        # For an alias, inspect.getdoc() would fall back to the docstring of TypeAliasType.
+        if sys.version_info >= (3, 12) and isinstance(obj, typing.TypeAliasType):
+            docstring = (docstring or '').strip()
+        else:
+            docstring = (docstring or inspect.getdoc(obj) or '').strip()
         if '.. include::' in docstring:
             from pdoc.html_helpers import _ToMarkdown
             docstring = _ToMarkdown.admonitions(docstring, self.module, ('include',))
