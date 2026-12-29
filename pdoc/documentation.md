@@ -296,8 +296,31 @@ Even more usage examples can be found in the [FAQ].
 
 Programmatic usage
 ------------------
-The main entry point is `pdoc.Module` which wraps a module object
-and recursively imports and wraps any submodules and their members.
+For standalone scripts, pass each file path to `pdoc.html` and write
+the returned HTML to a file. This example creates `docs/report.html`
+and `docs/tools/charts.html`:
+
+```python
+from pathlib import Path
+
+import pdoc
+
+output = Path("docs")
+output.mkdir(exist_ok=True)
+for script in (Path("report.py"), Path("tools/charts.py")):
+    page = output / script.with_suffix(".html")
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(pdoc.html(str(script)), encoding="utf-8")
+```
+
+pdoc imports each script, so put code that should run only on the
+command line under `if __name__ == "__main__":`. Use distinct module
+names in the same process. Python caches imports by module name even
+when the scripts live in different directories.
+
+For a package or a set of related modules, use `pdoc.Module`. It wraps
+a module object and recursively imports and wraps its submodules and
+their members.
 
 After all related modules are wrapped (related modules are those that
 share the same `pdoc.Context`), you need to call
