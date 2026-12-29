@@ -1062,6 +1062,31 @@ class Foo:
             self.assertIn('var: str', mod.text())
             self.assertIn('var: int', mod.text())
 
+    @unittest.skipIf(sys.version_info < (3, 12), 'requires PEP 695 type statements')
+    def test_module_type_aliases(self):
+        with temp_dir() as path:
+            filename = Path(path) / 'module_type_aliases.py'
+            filename.write_text('''\
+type CsvProcOptions = dict[str, bool]
+
+#: Number of CSV rows handled.
+type CsvRowCount = int
+
+type Row[T] = list[T]
+"""One row of values."""
+
+type _Internal = str
+undocumented = 0
+''', encoding='utf-8')
+            mod = pdoc.Module(pdoc.import_module(str(filename)), context=pdoc.Context())
+
+        self.assertIsInstance(mod.doc['CsvProcOptions'], pdoc.Variable)
+        self.assertEqual(mod.doc['CsvProcOptions'].docstring, '')
+        self.assertEqual(mod.doc['CsvRowCount'].docstring, 'Number of CSV rows handled.')
+        self.assertEqual(mod.doc['Row'].docstring, 'One row of values.')
+        self.assertNotIn('_Internal', mod.doc)
+        self.assertNotIn('undocumented', mod.doc)
+
     @ignore_warnings
     def test_Class_docstring(self):
         class A:
