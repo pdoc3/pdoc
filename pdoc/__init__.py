@@ -1419,7 +1419,15 @@ class Function(Doc):
         all other cases, it should be `False`.
         """
         assert callable(obj), (name, module, obj)
-        super().__init__(name, module, obj)
+        docstring = ''
+        if cls and inspect.isfunction(obj) and not obj.__doc__:
+            # A decorator's __get__ may return an undocumented wrapper (GH-426).
+            descriptor = vars(cls.obj).get(name)
+            wrapped = inspect.getattr_static(descriptor, '__wrapped__', None)
+            # getdoc() can invoke the descriptor again when the function has no docstring.
+            if inspect.isfunction(wrapped) and isinstance(wrapped.__doc__, str):
+                docstring = inspect.cleandoc(wrapped.__doc__)
+        super().__init__(name, module, obj, docstring=docstring)
 
         self.cls = cls
         """
