@@ -1424,8 +1424,9 @@ class Function(Doc):
             # A decorator's __get__ may return an undocumented wrapper (GH-426).
             descriptor = vars(cls.obj).get(name)
             wrapped = inspect.getattr_static(descriptor, '__wrapped__', None)
-            if inspect.isfunction(wrapped):
-                docstring = inspect.getdoc(wrapped) or ''
+            # getdoc() can invoke the descriptor again when the function has no docstring.
+            if inspect.isfunction(wrapped) and isinstance(wrapped.__doc__, str):
+                docstring = inspect.cleandoc(wrapped.__doc__)
         super().__init__(name, module, obj, docstring=docstring)
 
         self.cls = cls

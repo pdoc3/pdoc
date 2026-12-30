@@ -1851,6 +1851,14 @@ class RegressionsTest(unittest.TestCase):
         doc = pdoc.Class('Example', DUMMY_PDOC_MODULE, Example)
         self.assertEqual(doc.doc['compute'].docstring, 'Compute a result.')
 
+    def test_undocumented_method_descriptor(self):
+        # GH-426: Looking up the method on its defining class would invoke _Route again.
+        mod = pdoc.Module(f'{EXAMPLE_MODULE}._route', context=pdoc.Context())
+        method = mod.doc['Public'].doc['compute']
+        self.assertEqual(method.docstring, '')
+        self.assertEqual(method.params(), ['*a'])
+        self.assertIn(f'id="{method.refname}"', mod.html(show_source_code=False))
+
     def test_dataclass_has_instance_vars(self):
         @dataclass
         class Foo:
